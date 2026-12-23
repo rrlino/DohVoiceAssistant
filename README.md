@@ -2,24 +2,21 @@
 
 > A privacy-first, offline voice assistant running entirely on Raspberry Pi 5 + Hailo-10H
 
-**No cloud. No subscription. Your voice never leaves your home.**
+**No cloud. No subscription. Designed for local voice processing.**
 
 Started as a fun experiment ("I want Darth Vader to tell me my schedule"). Became a mission when I realized this technology could actually help people—like the father building accessible home automation for his visually impaired daughter.
 
 ---
 
-## What It Does
+## Start here
 
-| Component | Technology | Runs On |
-|-----------|------------|---------|
-| **Speech-to-Text** | Hailo Whisper | Hailo-10H accelerator |
-| **LLM** | hailo-ollama (Qwen 2:1.5B) | Hailo-10H accelerator |
-| **Text-to-Speech** | Piper (19+ voices) | Pi 5 CPU |
+The [Python assistant](src/voice_assistant_pi.py) accepts a typed prompt and speaks the reply. The code also includes microphone input via `--voice`. End-to-end voice performance depends on your hardware and model files. The roadmap tracks validation on the target Pi.
 
-**Current State:** Text in → LLM reply → Voice out works
-**In Progress:** Microphone input (ReSpeaker Lite on order)
-
----
+| Stage | Default in the Python assistant |
+|---|---|
+| Speech recognition in voice mode | faster-whisper, base.en |
+| Language model | qwen2:1.5b via local hailo-ollama |
+| Speech synthesis | sherpa-onnx with a Piper voice on the Pi CPU |
 
 ## Hardware Requirements
 
@@ -32,91 +29,27 @@ Started as a fun experiment ("I want Darth Vader to tell me my schedule"). Becam
 
 ---
 
-## Quick Start
+## Try a typed question on a configured Pi
 
-### 1. Prerequisites
-
-- Raspberry Pi 5 with Hailo AI HAT+ installed
-- Hailo software stack (`hailort`, `hailo-ollama`)
-- Python 3.10+
-
-### 2. Install hailo-apps
+This is a smoke test for an existing setup. See the [hardware notes](hardware/HARDWARE_SETUP.md) and [HailoRT version notes](docs/HAILORT-5.1.1-TO-5.2.0.md) first. From the repository root, check that you have a Python environment at `.venv` with the [dependencies](requirements.txt), working audio output, a running local hailo-ollama server on port 8000 with the model installed, and a compatible Joe voice directory at `~/tts-models/vits-piper-en_US-joe-medium` or `SHERPA_TTS_MODEL`.
 
 ```bash
-git clone https://github.com/hailo-ai/hailo-apps.git
-cd hailo-apps
-sudo ./install.sh
-source setup_env.sh
+.venv/bin/python3 src/voice_assistant_pi.py --tts sherpa --loop
 ```
 
-### 3. Install Piper TTS
+Type “What is two plus two?” and check for a spoken answer. For a separate microphone test, use `--voice` with the speech recognition model installed and the intended input selected.
 
-```bash
-cd ~/hailo-apps/local_resources/piper_models
-python3 -m piper.download_voices en_US-joe-medium
-```
+The [text demo wrapper](scripts/run_text_demo.sh) also sets CPU limits and attempts to unmute the default output at 90% volume. The command above bypasses that wrapper. The [Hailo example launcher](scripts/run_hailo_voice_assistant.sh) starts the upstream hailo-apps example, a separate application.
 
-### 4. Run the Voice Assistant
+## What to measure
 
-```bash
-# Start hailo-ollama (LLM server)
-nohup hailo-ollama > /tmp/hailo-ollama.log 2>&1 &
-
-# Run voice assistant
-./scripts/run_hailo_voice_assistant.sh
-```
-
----
-
-## Project Structure
-
-```
-DohVoiceAssistant/
-├── docs/                    # Detailed documentation
-│   ├── VOICE_ASSISTANT_PLAN.md
-│   ├── TTS_SOLUTION_PI5.md
-│   └── HAILO_PI_SETUP.md
-├── scripts/                 # Setup and utility scripts
-│   ├── run_hailo_voice_assistant.sh
-│   ├── pi_chat_with_joe.sh
-│   └── ...
-├── src/                     # Python source code
-│   ├── voice_assistant_pi.py
-│   └── test_pi_qwen.py
-├── hardware/                # Hardware setup guides
-├── examples/                # Example configurations
-└── README.md
-```
-
----
-
-## The Challenges We're Solving
-
-### TTS Latency
-
-Piper gives us RTF (Real-Time Factor) of 0.5-1.0 — too slow for natural conversation.
-
-**Solution:** Researching Sherpa-ONNX for RTF < 0.1
-
-### Hailo Can't Do TTS
-
-The Hailo architecture doesn't support 1D convolutions needed for audio synthesis.
-
-- STT (Whisper): Accelerated on Hailo
-- LLM: Accelerated on Hailo
-- TTS: Must run on Pi CPU
-
-### CPU Spikes
-
-80-100% CPU usage during TTS. Streaming playback helps reduce perceived latency.
-
----
+Earlier Piper experiments reported a real-time factor of 0.5–1.0 and CPU spikes of 80–100%. Treat those as historical observations. For a useful comparison, report the model, voice, hardware and audio setup, then time the first audible word separately from total synthesis time. See the [latency](src/benchmark_latency.py) and [TTS comparison](src/benchmark_tts_comparison.py) scripts.
 
 ## Roadmap
 
 - [x] Text → LLM → Voice output
-- [ ] Microphone input (ReSpeaker Lite)
-- [ ] Full voice loop (speak → listen → respond)
+- [ ] Validate microphone input on ReSpeaker Lite
+- [ ] Validate the full voice loop (speak → listen → respond)
 - [ ] RAG / personal context (feed it your MD files)
 - [ ] Wake word detection
 - [ ] Voice-to-action (home automation)
@@ -126,7 +59,7 @@ The Hailo architecture doesn't support 1D convolutions needed for audio synthesi
 
 ## Why This Matters
 
-**Privacy:** Everything runs locally. No data leaves your home.
+**Privacy:** The default setup targets local inference. Download models before testing with networking disabled.
 
 **Accessibility:** Voice assistants that actually work for people who need them.
 
@@ -142,7 +75,7 @@ This project is in early stages. Contributions welcome:
 
 - Bug reports and fixes
 - Documentation improvements
-- TTS optimization (Sherpa-ONNX integration)
+- TTS latency measurements across voices
 - Hardware alternatives
 - Accessibility use cases
 
@@ -158,7 +91,7 @@ MIT License - see [LICENSE](LICENSE)
 
 - [Hailo Apps Repository](https://github.com/hailo-ai/hailo-apps)
 - [Piper TTS Voices](https://huggingface.co/rhasspy/piper-voices)
-- [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx) (planned TTS upgrade)
+- [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx)
 
 ---
 
